@@ -383,6 +383,26 @@ class ProductAPITestCase(APITestCase):
             stock=10,
             category=self.category
         )
+        
+        self.laptop_category = Category.objects.create(
+            category_name="Laptops"
+        )
+
+        self.product2 = Product.objects.create(
+            name="Dell Laptop",
+            description="Professional laptop",
+            price=80000000,
+            stock=5,
+            category=self.laptop_category
+        )
+
+        self.product3 = Product.objects.create(
+            name="Adidas Shoes",
+            description="Running sports shoes",
+            price=70000,
+            stock=15,
+            category=self.category
+        )
 
     def test_product_list(self):
         response = self.client.get(
@@ -392,7 +412,7 @@ class ProductAPITestCase(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_200_OK
-        )
+        ) 
     
     def test_product_detail(self):
         response = self.client.get(
@@ -416,6 +436,138 @@ class ProductAPITestCase(APITestCase):
             response.data["stock"],
             10
         )
+    
+    
+    def test_filter_products_by_category(self):
+        response = self.client.get(
+            reverse("products"),
+            {"category": self.laptop_category.id}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            len(response.data),
+            1
+        )
+
+        self.assertEqual(
+            response.data[0]["name"],
+            "Dell Laptop"
+        )
+             
+    def test_search_products_by_name(self):
+        response = self.client.get(
+            reverse("products"),
+            {"search": "Dell"}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            len(response.data),
+            1
+        )
+
+        self.assertEqual(
+            response.data[0]["name"],
+            "Dell Laptop"
+        )
+    
+    def test_search_products_by_description(self):
+        response = self.client.get(
+            reverse("products"),
+            {"search": "Professional"}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertEqual(
+            len(response.data),
+            1
+        )
+
+        self.assertEqual(
+            response.data[0]["name"],
+            "Dell Laptop"
+        )
+       
+    def test_order_products_by_price(self):
+        response = self.client.get(
+            reverse("products"),
+            {"ordering": "price"}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        prices = [
+            float(product["price"])
+            for product in response.data
+        ]
+
+        self.assertEqual(
+            prices,
+            sorted(prices)
+        )
+    
+    def test_order_products_by_price_descending(self):
+        response = self.client.get(
+            reverse("products"),
+            {"ordering": "-price"}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        prices = [
+            float(product["price"])
+            for product in response.data
+        ]
+
+        self.assertEqual(
+            prices,
+            sorted(prices, reverse=True)
+        )
+       
+    def test_order_products_by_created_at(self):
+        response = self.client.get(
+            reverse("products"),
+            {"ordering": "-created_at"}
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        product_ids = [
+            product["id"]
+            for product in response.data
+        ]
+
+        self.assertEqual(
+            product_ids,
+            [
+                self.product3.id,
+                self.product2.id,
+                self.product.id
+            ]
+        ) 
+       
        
        
     def test_create_product_successful(self):
@@ -441,7 +593,7 @@ class ProductAPITestCase(APITestCase):
 
         self.assertEqual(
             Product.objects.count(),
-            2
+            4
         )
 
         product = Product.objects.get(
