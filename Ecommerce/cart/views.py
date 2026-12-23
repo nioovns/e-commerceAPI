@@ -6,7 +6,8 @@ from .models import Cart, CartItem
 from .serializers import (
     CartSerializer,
     CartItemSerializer,
-    AddToCartSerializer
+    AddToCartSerializer,
+    UpdateCartItemSerializer
 )
 
 class CartView(generics.RetrieveAPIView):
@@ -53,6 +54,15 @@ class AddToCartView(generics.GenericAPIView):
         
 class RemoveCartItemView(generics.DestroyAPIView):
     serializer_class = CartItemSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return CartItem.objects.filter(
+            cart__user=self.request.user
+        )
+        
+class UpdateCartItemView(generics.UpdateAPIView):
+    serializer_class = UpdateCartItemSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):

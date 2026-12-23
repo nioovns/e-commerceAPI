@@ -49,3 +49,11 @@ class AddToCartSerializer(serializers.Serializer):
             )
 
         return value
+    
+class UpdateCartItemSerializer(serializers.Serializer):
+    quantity = serializers.IntegerField(min_value=1)
+
+    def update(self, instance, validated_data):
+        instance.quantity = validated_data["quantity"]
+        instance.save()
+        return instance
