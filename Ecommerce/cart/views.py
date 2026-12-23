@@ -3,8 +3,11 @@ from rest_framework.response import Response
 from rest_framework import status
 
 from .models import Cart, CartItem
-from .serializers import CartSerializer, AddToCartSerializer
-
+from .serializers import (
+    CartSerializer,
+    CartItemSerializer,
+    AddToCartSerializer
+)
 
 class CartView(generics.RetrieveAPIView):
     serializer_class = CartSerializer
@@ -45,4 +48,14 @@ class AddToCartView(generics.GenericAPIView):
         return Response(
             CartSerializer(cart).data,
             status=status.HTTP_200_OK
+        )
+        
+        
+class RemoveCartItemView(generics.DestroyAPIView):
+    serializer_class = CartItemSerializer
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get_queryset(self):
+        return CartItem.objects.filter(
+            cart__user=self.request.user
         )
