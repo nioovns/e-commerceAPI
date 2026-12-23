@@ -8,6 +8,7 @@ from cart.models import Cart
 from products.models import Product
 from .models import Order, OrderItem
 from .serializers import OrderSerializer
+from rest_framework.generics import ListAPIView, RetrieveAPIView
 
 
 class CheckoutView(APIView):
@@ -78,4 +79,29 @@ class CheckoutView(APIView):
         return Response(
             OrderSerializer(order).data,
             status=status.HTTP_201_CREATED
+        )
+        
+
+class OrderListView(ListAPIView):
+    serializer_class = OrderSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return (
+            Order.objects
+            .filter(user=self.request.user)
+            .prefetch_related("items__product")
+            .order_by("-created_at")
+        )
+
+
+class OrderDetailView(RetrieveAPIView):
+    serializer_class = OrderSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        return (
+            Order.objects
+            .filter(user=self.request.user)
+            .prefetch_related("items__product")
         )
