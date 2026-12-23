@@ -15,5 +15,5 @@ urlpatterns = [
         name="swagger-ui",
     ),
     path("api/", include("products.urls")),
-
+    path("api/cart/", include("cart.urls")),
 ]
