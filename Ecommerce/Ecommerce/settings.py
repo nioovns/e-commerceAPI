@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'products',
     'django_filters',
+    "cart",
     ]
 
 MIDDLEWARE = [
