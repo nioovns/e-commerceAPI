@@ -9,7 +9,7 @@ from django_filters.rest_framework import DjangoFilterBackend
 
 
 class ProductView(generics.ListCreateAPIView):
-    queryset = Product.objects.all()
+    queryset = Product.objects.all().order_by("id")
     serializer_class = ProductSerializer
     permission_classes = [IsAdminOrReadOnly]
 
@@ -31,7 +31,7 @@ class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
     permission_classes = [IsAdminOrReadOnly]
     
 class CategoryView(generics.ListCreateAPIView):
-    queryset = Category.objects.all()
+    queryset = Category.objects.all().order_by("id")
     serializer_class = CategorySerializer
     permission_classes = [IsAdminOrReadOnly]
 
@@ -45,7 +45,7 @@ class CategoryDetailView(generics.RetrieveUpdateDestroyAPIView):
     request=ProductImageUploadSerializer
 )
 class ProductImageView(generics.ListCreateAPIView):
-    queryset = ProductImage.objects.all()
+    queryset = ProductImage.objects.all().order_by("id")
     serializer_class = ProductImageSerializer
     permission_classes = [IsAdminOrReadOnly]
     parser_classes = [MultiPartParser, FormParser]

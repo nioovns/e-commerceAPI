@@ -450,12 +450,12 @@ class ProductAPITestCase(APITestCase):
         )
 
         self.assertEqual(
-            len(response.data),
+            len(response.data["results"]),
             1
         )
 
         self.assertEqual(
-            response.data[0]["name"],
+            response.data["results"][0]["name"],
             "Dell Laptop"
         )
              
@@ -471,12 +471,12 @@ class ProductAPITestCase(APITestCase):
         )
 
         self.assertEqual(
-            len(response.data),
+            len(response.data["results"]),
             1
         )
 
         self.assertEqual(
-            response.data[0]["name"],
+            response.data["results"][0]["name"],
             "Dell Laptop"
         )
     
@@ -492,12 +492,12 @@ class ProductAPITestCase(APITestCase):
         )
 
         self.assertEqual(
-            len(response.data),
+            len(response.data["results"]),
             1
         )
 
         self.assertEqual(
-            response.data[0]["name"],
+            response.data["results"][0]["name"],
             "Dell Laptop"
         )
        
@@ -514,7 +514,7 @@ class ProductAPITestCase(APITestCase):
 
         prices = [
             float(product["price"])
-            for product in response.data
+            for product in response.data["results"]
         ]
 
         self.assertEqual(
@@ -535,7 +535,7 @@ class ProductAPITestCase(APITestCase):
 
         prices = [
             float(product["price"])
-            for product in response.data
+            for product in response.data["results"]
         ]
 
         self.assertEqual(
@@ -556,7 +556,7 @@ class ProductAPITestCase(APITestCase):
 
         product_ids = [
             product["id"]
-            for product in response.data
+            for product in response.data["results"]
         ]
 
         self.assertEqual(
@@ -568,7 +568,32 @@ class ProductAPITestCase(APITestCase):
             ]
         ) 
        
-       
+    def test_product_pagination(self):
+        response = self.client.get(
+            reverse("products")
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        self.assertIn("count", response.data)
+        self.assertIn("next", response.data)
+        self.assertIn("previous", response.data)
+        self.assertIn("results", response.data)
+    
+    def test_product_pagination_page_size(self):
+        response = self.client.get(
+            reverse("products")
+        )
+
+        self.assertLessEqual(
+            len(response.data["results"]),
+            10
+        )
+    
+    
        
     def test_create_product_successful(self):
         self.client.force_authenticate(
