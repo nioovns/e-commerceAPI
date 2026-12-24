@@ -258,3 +258,92 @@ class CartAPITestCase(APITestCase):
             response.status_code,
             status.HTTP_401_UNAUTHORIZED
         )
+
+from django.urls import reverse
+from rest_framework.test import APITestCase
+from rest_framework import status
+
+from users.models import User
+from products.models import Product, Category
+from cart.models import Cart, CartItem
+
+
+class CartPermissionTests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(
+            email="user1@test.com",
+            password="TestPassword123!",
+            phone_number="09120000001",
+        )
+
+        self.user2 = User.objects.create_user(
+            email="user2@test.com",
+            password="TestPassword123!",
+            phone_number="09120000002",
+        )
+
+        category = Category.objects.create(
+            category_name="Electronics"
+        )
+
+        self.product = Product.objects.create(
+            name="Laptop",
+            description="Test laptop",
+            price=1000,
+            stock=5,
+            category=category,
+        )
+
+        self.cart1 = Cart.objects.create(user=self.user1)
+        self.cart2 = Cart.objects.create(user=self.user2)
+
+        self.item1 = CartItem.objects.create(
+            cart=self.cart1,
+            product=self.product,
+            quantity=1,
+        )
+
+        self.item2 = CartItem.objects.create(
+            cart=self.cart2,
+            product=self.product,
+            quantity=1,
+        )
+
+    def test_anonymous_user_cannot_access_cart(self):
+        response = self.client.get(reverse("cart"))
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_user_cannot_delete_another_users_cart_item(self):
+        self.client.force_authenticate(user=self.user1)
+
+        response = self.client.delete(
+            reverse("remove-cart-item", kwargs={"pk": self.item2.pk})
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.assertTrue(
+            CartItem.objects.filter(pk=self.item2.pk).exists()
+        )
+
+    def test_user_cannot_update_another_users_cart_item(self):
+        self.client.force_authenticate(user=self.user1)
+
+        response = self.client.patch(
+            reverse("update-cart-item", kwargs={"pk": self.item2.pk}),
+            {"quantity": 3},
+        )
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+        self.item2.refresh_from_db()
+        self.assertEqual(self.item2.quantity, 1)
