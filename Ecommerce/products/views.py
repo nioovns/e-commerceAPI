@@ -9,7 +9,12 @@ from django_filters.rest_framework import DjangoFilterBackend
 
 
 class ProductView(generics.ListCreateAPIView):
-    queryset = Product.objects.all().order_by("id")
+    queryset = (
+        Product.objects
+        .select_related("category")
+        .prefetch_related("images")
+        .order_by("id")
+    )
     serializer_class = ProductSerializer
     permission_classes = [IsAdminOrReadOnly]
 
@@ -26,7 +31,11 @@ class ProductView(generics.ListCreateAPIView):
     
           
 class ProductDetailView(generics.RetrieveUpdateDestroyAPIView):
-    queryset = Product.objects.all()
+    queryset = (
+        Product.objects
+        .select_related("category")
+        .prefetch_related("images")
+    )
     serializer_class = ProductSerializer
     permission_classes = [IsAdminOrReadOnly]
     

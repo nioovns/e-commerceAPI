@@ -1,12 +1,15 @@
 from django.urls import reverse
 from rest_framework import status
-from rest_framework.test import APITestCase
+from rest_framework.test import APITestCase, APIClient
 from .models import Category, Product, ProductImage
 from users.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from io import BytesIO
 from PIL import Image
 from products.models import Category, Product
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from django.db import connection
 
 class CategoryAPITestCase(APITestCase):
     def setUp(self):
@@ -1779,4 +1782,54 @@ class ProductPermissionTests(APITestCase):
         self.assertEqual(
             response.status_code,
             status.HTTP_204_NO_CONTENT,
+        )
+        
+class ProductPerformanceTests(TestCase):  
+    def setUp(self):
+        self.client = APIClient()
+        self.category = Category.objects.create(
+            category_name="Electronics"
+        )
+
+        Product.objects.create(
+            name="Product 1",
+            description="Performance test product",
+            price=100,
+            stock=10,
+            category=self.category,
+            is_active=True,
+        )
+
+    def test_product_list_query_count(self):
+        url = reverse("products")
+
+        # Measure queries with 1 product
+        with CaptureQueriesContext(connection) as small_queries:
+            response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        small_count = len(small_queries)
+        Product.objects.bulk_create([
+            Product(
+                name=f"Extra Product {i}",
+                description="Performance test product",
+                price=100,
+                stock=10,
+                category=self.category,
+                is_active=True,
+            )
+            for i in range(49)
+        ])
+
+        # Measure queries with 50 products
+        with CaptureQueriesContext(connection) as large_queries:
+            response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        large_count = len(large_queries)
+
+        self.assertEqual(
+            small_count,
+            large_count,
+            f"Query count increased: {small_count} -> {large_count}"
         )
