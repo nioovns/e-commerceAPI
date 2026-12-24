@@ -1,6 +1,6 @@
 from django.test import TestCase, TransactionTestCase
 from django.contrib.auth import get_user_model
-from rest_framework.test import APIClient, APIRequestFactory, force_authenticateو APITestCase
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate, APITestCase
 from products.models import Product, Category
 from cart.models import Cart, CartItem
 from .models import Order, OrderItem
