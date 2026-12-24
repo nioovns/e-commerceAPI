@@ -1,9 +1,14 @@
-from django.test import TestCase
+from django.test import TestCase, TransactionTestCase
 from django.contrib.auth import get_user_model
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 from products.models import Product, Category
 from cart.models import Cart, CartItem
 from .models import Order, OrderItem
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
+from django.db import close_old_connections
+from users.models import User
+from orders.views import CheckoutView
 
 User = get_user_model()
 
@@ -148,3 +153,114 @@ class CheckoutTests(TestCase):
         response = self.client.get("/api/orders/1/")
 
         self.assertEqual(response.status_code, 401)
+        
+        
+    def test_order_list_only_returns_current_users_orders(self):
+        checkout_response = self.client.post("/api/orders/checkout/")
+        self.assertEqual(checkout_response.status_code, 201)
+        own_order_id = checkout_response.data["id"]
+
+        another_user = User.objects.create_user(
+            email="another@example.com",
+            phone_number="09120000001",
+            password="testpass123"
+        )
+
+        other_order = Order.objects.create(
+            user=another_user,
+            total_price=500
+        )
+
+        response = self.client.get("/api/orders/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["count"], 1)
+
+        returned_order_ids = [
+            order["id"] for order in response.data["results"]
+        ]
+
+        self.assertIn(own_order_id, returned_order_ids)
+        self.assertNotIn(other_order.id, returned_order_ids)
+          
+class CheckoutConcurrencyTest(TransactionTestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.barrier = Barrier(2)
+
+        self.user1 = User.objects.create_user(
+            email="user1@test.com",
+            password="TestPassword123!",
+            phone_number="09120000001",
+        )
+
+        self.user2 = User.objects.create_user(
+            email="user2@test.com",
+            password="TestPassword123!",
+            phone_number="09120000002",
+        )
+
+        self.category = Category.objects.create(
+            category_name="Electronics"
+        )
+
+        self.product = Product.objects.create(
+            name="Test Product",
+            description="Concurrency test",
+            price=100,
+            stock=1,
+            category=self.category,
+            is_active=True,
+        )
+
+        self.cart1 = Cart.objects.create(user=self.user1)
+        self.cart2 = Cart.objects.create(user=self.user2)
+
+        CartItem.objects.create(
+            cart=self.cart1,
+            product=self.product,
+            quantity=1,
+        )
+
+        CartItem.objects.create(
+            cart=self.cart2,
+            product=self.product,
+            quantity=1,
+        )
+
+    def checkout(self, user):
+        close_old_connections()
+
+        try:
+            request = self.factory.post("/checkout/")
+            force_authenticate(request, user=user)
+            self.barrier.wait(timeout=10)
+            response = CheckoutView.as_view()(request)
+
+            return response.status_code
+
+        finally:
+            close_old_connections()
+
+    def test_two_users_cannot_buy_last_product_simultaneously(self):
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            future1 = executor.submit(
+                self.checkout, self.user1
+            )
+
+            future2 = executor.submit(
+                self.checkout, self.user2
+            )
+
+            results = [
+                future1.result(timeout=30),
+                future2.result(timeout=30),
+            ]
+
+        self.assertEqual(results.count(201), 1)
+        self.assertEqual(results.count(400), 1)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.stock, 0)
+        self.assertEqual(Order.objects.count(), 1)
+        total_cart_items = CartItem.objects.count()
+        self.assertEqual(total_cart_items, 1)

@@ -47,3 +47,10 @@ class OrderItem(models.Model):
         max_digits=12,
         decimal_places=2
     )
+    class Meta:
+        constraints = [
+        models.CheckConstraint(
+            condition=models.Q(quantity__gte=1),
+            name="order_item_quantity_gte_1"
+        )
+    ]

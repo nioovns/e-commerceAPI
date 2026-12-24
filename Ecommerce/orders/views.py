@@ -24,63 +24,73 @@ class CheckoutView(APIView):
         except Cart.DoesNotExist:
             return Response(
                 {"detail": "Cart not found."},
-                status=status.HTTP_404_NOT_FOUND
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        cart_items = cart.items.select_related("product")
+        cart_items = list(
+            cart.items.select_related("product").all()
+        )
 
-        if not cart_items.exists():
+        if not cart_items:
             return Response(
                 {"detail": "Your cart is empty."},
-                status=status.HTTP_400_BAD_REQUEST
+                status=status.HTTP_400_BAD_REQUEST,
             )
+
+        # Lock all products in a consistent order to reduce deadlocks.
+        product_ids = [item.product_id for item in cart_items]
+
+        locked_products = Product.objects.select_for_update().filter(
+            pk__in=product_ids
+        ).order_by("pk")
+
+        products_by_id = {
+            product.pk: product for product in locked_products
+        }
 
         total_price = Decimal("0.00")
-        products = []
+        order_items = []
 
         for item in cart_items:
-            product = Product.objects.select_for_update().get(
-                pk=item.product_id
-            )
+            product = products_by_id.get(item.product_id)
 
-            if not product.is_active:
+            if product is None or not product.is_active:
                 return Response(
-                    {"detail": f"{product.name} is unavailable."},
-                    status=status.HTTP_400_BAD_REQUEST
+                    {"detail": "A product in your cart is unavailable."},
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             if product.stock < item.quantity:
                 return Response(
                     {"detail": f"Insufficient stock for {product.name}."},
-                    status=status.HTTP_400_BAD_REQUEST
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
             total_price += product.price * item.quantity
-            products.append((item, product))
+            order_items.append((item, product))
 
         order = Order.objects.create(
             user=request.user,
-            total_price=total_price
+            total_price=total_price,
         )
 
-        for item, product in products:
+        for item, product in order_items:
             OrderItem.objects.create(
                 order=order,
                 product=product,
                 quantity=item.quantity,
-                unit_price=product.price
+                unit_price=product.price,
             )
 
             product.stock -= item.quantity
             product.save(update_fields=["stock"])
 
-        cart_items.delete()
+        cart.items.all().delete()
 
         return Response(
             OrderSerializer(order).data,
-            status=status.HTTP_201_CREATED
+            status=status.HTTP_201_CREATED,
         )
-        
 
 class OrderListView(ListAPIView):
     serializer_class = OrderSerializer
