@@ -9,14 +9,17 @@ from products.models import Product
 from .models import Order, OrderItem
 from .serializers import OrderSerializer
 from rest_framework.generics import ListAPIView, RetrieveAPIView
-
+from drf_spectacular.utils import extend_schema
 
 class CheckoutView(APIView):
     permission_classes = [IsAuthenticated]
-
+    
+    @extend_schema(
+        request=None,
+        responses={201: OrderSerializer},
+    )
     @transaction.atomic
     def post(self, request):
-
         try:
             cart = Cart.objects.select_for_update().get(
                 user=request.user
@@ -97,6 +100,9 @@ class OrderListView(ListAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
+
         return (
             Order.objects
             .filter(user=self.request.user)
@@ -110,6 +116,8 @@ class OrderDetailView(RetrieveAPIView):
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Order.objects.none()
         return (
             Order.objects
             .filter(user=self.request.user)
