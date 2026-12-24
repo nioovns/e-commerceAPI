@@ -1,6 +1,6 @@
 from django.test import TestCase, TransactionTestCase
 from django.contrib.auth import get_user_model
-from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticateو APITestCase
 from products.models import Product, Category
 from cart.models import Cart, CartItem
 from .models import Order, OrderItem
@@ -9,6 +9,8 @@ from threading import Barrier
 from django.db import close_old_connections
 from users.models import User
 from orders.views import CheckoutView
+from django.urls import reverse
+from rest_framework import status
 
 User = get_user_model()
 
@@ -264,3 +266,106 @@ class CheckoutConcurrencyTest(TransactionTestCase):
         self.assertEqual(Order.objects.count(), 1)
         total_cart_items = CartItem.objects.count()
         self.assertEqual(total_cart_items, 1)
+        
+
+class OrderPermissionTests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(
+            email="user1@test.com",
+            password="TestPassword123!",
+            phone_number="09120000001",
+        )
+
+        self.user2 = User.objects.create_user(
+            email="user2@test.com",
+            password="TestPassword123!",
+            phone_number="09120000002",
+        )
+
+        category = Category.objects.create(
+            category_name="Electronics"
+        )
+
+        self.product = Product.objects.create(
+            name="Laptop",
+            description="Test laptop",
+            price=1000,
+            stock=5,
+            category=category,
+        )
+
+        self.order1 = Order.objects.create(
+            user=self.user1,
+            total_price=1000,
+        )
+
+        self.order2 = Order.objects.create(
+            user=self.user2,
+            total_price=1000,
+        )
+
+        OrderItem.objects.create(
+            order=self.order1,
+            product=self.product,
+            quantity=1,
+            unit_price=1000,
+        )
+
+        OrderItem.objects.create(
+            order=self.order2,
+            product=self.product,
+            quantity=1,
+            unit_price=1000,
+        )
+
+        self.order_list_url = reverse("order-list")
+
+    def test_anonymous_user_cannot_access_orders(self):
+        response = self.client.get(self.order_list_url)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_user_can_only_see_own_orders(self):
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(self.order_list_url)
+        
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        returned_ids = {
+            order["id"] for order in response.data["results"]
+        }
+
+        self.assertIn(self.order1.id, returned_ids)
+        self.assertNotIn(self.order2.id, returned_ids)
+
+    def test_user_cannot_retrieve_another_users_order(self):
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(
+            reverse(
+                "order-detail",
+                kwargs={"pk": self.order2.pk},
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_user_can_retrieve_own_order(self):
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(
+            reverse(
+                "order-detail",
+                kwargs={"pk": self.order1.pk},
+            )
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.assertEqual(response.data["id"], self.order1.id)
