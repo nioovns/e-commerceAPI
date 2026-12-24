@@ -6,6 +6,7 @@ from users.models import User
 from django.core.files.uploadedfile import SimpleUploadedFile
 from io import BytesIO
 from PIL import Image
+from products.models import Category, Product
 
 class CategoryAPITestCase(APITestCase):
     def setUp(self):
@@ -1636,4 +1637,146 @@ class ProductImageAPITestCase(APITestCase):
 
         self.assertFalse(
             product_image.is_primary
+        )
+        
+class ProductPermissionTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            email="user@test.com",
+            password="TestPassword123!",
+            phone_number="09120000001",
+        )
+
+        self.admin = User.objects.create_user(
+            email="admin@test.com",
+            password="TestPassword123!",
+            phone_number="09120000002",
+            is_staff=True,
+        )
+
+        self.category = Category.objects.create(
+            category_name="Electronics"
+        )
+
+        self.product = Product.objects.create(
+            name="Laptop",
+            description="Test laptop",
+            price=1000,
+            stock=5,
+            category=self.category,
+        )
+
+        self.products_url = reverse("products")
+        self.product_detail_url = reverse(
+            "product-detail",
+            kwargs={"pk": self.product.pk},
+        )
+
+    def test_anonymous_user_can_list_products(self):
+        response = self.client.get(self.products_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+    def test_anonymous_user_cannot_create_product(self):
+        response = self.client.post(
+            self.products_url,
+            {
+                "name": "New Product",
+                "description": "Test",
+                "price": 100,
+                "stock": 10,
+                "category": self.category.pk,
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_normal_user_cannot_create_product(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.post(
+            self.products_url,
+            {
+                "name": "New Product",
+                "description": "Test",
+                "price": 100,
+                "stock": 10,
+                "category": self.category.pk,
+            },
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_can_create_product(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.post(
+            self.products_url,
+            {
+                "name": "New Product",
+                "description": "Test",
+                "price": 100,
+                "stock": 10,
+                "category_id": self.category.pk,
+            },
+        )
+        print(response.data)
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+
+    def test_normal_user_cannot_update_product(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.patch(
+            self.product_detail_url,
+            {"price": 1},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_can_update_product(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.patch(
+            self.product_detail_url,
+            {"price": 1500},
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.price, 1500)
+
+    def test_normal_user_cannot_delete_product(self):
+        self.client.force_authenticate(user=self.user)
+
+        response = self.client.delete(self.product_detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+    def test_admin_can_delete_product(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.delete(self.product_detail_url)
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT,
         )
